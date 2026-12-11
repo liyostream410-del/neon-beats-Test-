@@ -38,6 +38,13 @@ jobs:
       - name: Get Deps
         run: flutter pub get
 
+      - name: Fix on_audio_query Namespace
+        run: |
+          FILE=$(find ~/.pub-cache -path "*on_audio_query_android*/android/build.gradle" | head -n 1)
+          echo "Fixing $FILE"
+          sed -i '/^android {/a\    namespace "com.on.audio.query"' "$FILE" || true
+          cat "$FILE" | head -n 20
+
       - name: Icons
         run: flutter pub run flutter_launcher_icons || true
 
