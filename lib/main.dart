@@ -17,9 +17,7 @@ class NeonBeatsApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'NEON BEATS',
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: Color(0xFF080010),
-      ),
+      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Color(0xFF080010)),
       home: MainScreen(),
     );
   }
@@ -41,7 +39,6 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   String currentArtist = "Select a song to play";
   String currentImage = "";
   bool isPlaying = false;
-  bool isOnlineMode = false;
   bool _shuffle = false;
   bool _repeat = false;
   late AnimationController _anim;
@@ -65,22 +62,17 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  // FIXED: Crash wenna ba!
   Future<void> _loadOffline() async {
     try {
-      var audioStatus = await Permission.audio.request();
-      var storageStatus = await Permission.storage.request();
-      if (audioStatus.isDenied && storageStatus.isDenied) {
-        return;
-      }
+      await Permission.audio.request();
+      await Permission.storage.request();
       var list = await _query.querySongs();
       if (mounted) setState(() => offlineSongs = list);
     } catch (e) {
-      print("Offline load error: $e");
+      print("Offline error: $e");
     }
   }
 
-  // FIXED: Internet naththam crash wenne na!
   Future<void> _searchOnline(String q) async {
     if (q.isEmpty) return;
     try {
@@ -89,14 +81,12 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         setState(() => onlineSongs = json.decode(res.body)['results']);
       }
     } catch (e) {
-      print("Online search error: $e");
+      print("Online error: $e");
     }
   }
 
-  // FIXED: Play karaddi crash wenne na!
   Future<void> _playOffline(int i) async {
     try {
-      isOnlineMode = false;
       setState(() {
         currentTitle = offlineSongs[i].title;
         currentArtist = offlineSongs[i].artist ?? "Unknown";
@@ -111,7 +101,6 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
 
   Future<void> _playOnline(dynamic s) async {
     try {
-      isOnlineMode = true;
       setState(() {
         currentTitle = s['trackName'] ?? "Unknown";
         currentArtist = s['artistName'] ?? "";
@@ -131,10 +120,7 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF080010), Color(0xFF2A0055), Color(0xFF0A0A2A)],
-            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          ),
+          gradient: LinearGradient(colors: [Color(0xFF080010), Color(0xFF2A0055), Color(0xFF0A0A2A)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: SafeArea(
           child: Column(
@@ -157,22 +143,18 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         children: [
           Container(
             padding: EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [Colors.purple, Colors.pink, Colors.cyan]),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: Colors.purple.withOpacity(0.6), blurRadius: 20)],
-            ),
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.purple, Colors.pink, Colors.cyan]), borderRadius: BorderRadius.circular(16)),
             child: Icon(Icons.music_note, color: Colors.white, size: 28),
           ),
           SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text("NEON BEATS", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-              Text("NEXT LEVEL MUSIC • FANTASY NEON", style: TextStyle(color: Colors.cyanAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+              Text("NEXT LEVEL MUSIC", style: TextStyle(color: Colors.cyanAccent, fontSize: 10, fontWeight: FontWeight.bold)),
             ]),
           ),
           IconButton(icon: Icon(Icons.timer, color: Colors.white), onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Sleep Timer: 30 min walin off wenawa!")));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Sleep Timer ON!")));
             Future.delayed(Duration(minutes: 30), () => _player.pause());
           }),
         ],
@@ -188,12 +170,12 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         SizedBox(height: 16),
         Text("🔥 TRENDING ONLINE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         SizedBox(height: 10),
-        if (onlineSongs.isEmpty) Padding(padding: EdgeInsets.all(16), child: Center(child: Text("Loading online songs...", style: TextStyle(color: Colors.white54)))),
+        if (onlineSongs.isEmpty) Center(child: Padding(padding: EdgeInsets.all(16), child: Text("Loading...", style: TextStyle(color: Colors.white54)))),
         ...onlineSongs.take(8).map((s) => _onlineTile(s)).toList(),
         SizedBox(height: 16),
         Text("📂 OFFLINE SONGS", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         SizedBox(height: 10),
-        if (offlineSongs.isEmpty) Padding(padding: EdgeInsets.all(16), child: Center(child: Text("No offline songs found.\nAllow permission!", textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)))),
+        if (offlineSongs.isEmpty) Center(child: Padding(padding: EdgeInsets.all(16), child: Text("No offline songs", style: TextStyle(color: Colors.white54)))),
         ...offlineSongs.take(8).map((s) {
           int i = offlineSongs.indexOf(s);
           return _offlineTile(s, i);
@@ -203,15 +185,131 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   }
 
   Widget _neonBanner() {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (c, ch) => Container(
-        height: 150,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(colors: [Colors.purple.withOpacity(0.8), Colors.pink, Colors.cyan]),
-          boxShadow: [BoxShadow(color: Colors.purple.withOpacity(0.5 + _anim.value * 0.3), blurRadius: 30)],
+    return Container(
+      height: 150,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), gradient: LinearGradient(colors: [Colors.purple, Colors.pink, Colors.cyan])),
+      child: Padding(
+        padding: EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text("FANTASY", style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900)),
+          Text("NEON VIBES", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.cyanAccent)),
+          SizedBox(height: 8),
+          Text("Spotify walata wada NEXT LEVEL!", style: TextStyle(color: Colors.white70)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _searchTab() {
+    return Column(children: [
+      Padding(
+        padding: EdgeInsets.all(16),
+        child: TextField(
+          style: TextStyle(color: Colors.white),
+          decoration: InputDecoration(hintText: "Search songs...", hintStyle: TextStyle(color: Colors.white54), prefixIcon: Icon(Icons.search, color: Colors.pinkAccent), filled: true, fillColor: Colors.white.withOpacity(0.1), border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none)),
+          onSubmitted: _searchOnline,
         ),
-        child: Stack(children: [
-          Positioned(right: 10, bottom: 0, child: Icon(Icons.graphic_eq, size: 120, color: Colors.white24)),
-          Padding(p
+      ),
+      Expanded(child: onlineSongs.isEmpty ? Center(child: CircularProgressIndicator(color: Colors.pinkAccent)) : ListView(children: onlineSongs.map((s) => _onlineTile(s)).toList())),
+    ]);
+  }
+
+  Widget _libraryTab() {
+    return ListView(children: [
+      Padding(padding: EdgeInsets.all(16), child: Text("❤️ FAVOURITES (${favs.length})", style: TextStyle(fontWeight: FontWeight.bold))),
+      ...favs.map((s) => _onlineTile(s)).toList(),
+      Padding(padding: EdgeInsets.all(16), child: Text("📂 OFFLINE (${offlineSongs.length})", style: TextStyle(fontWeight: FontWeight.bold))),
+      ...offlineSongs.asMap().entries.map((e) => _offlineTile(e.value, e.key)).toList(),
+    ]);
+  }
+
+  Widget _onlineTile(dynamic s) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(s['artworkUrl100'] ?? "", width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 50, height: 50, color: Colors.purple, child: Icon(Icons.music_note, color: Colors.white)))),
+        title: Text(s['trackName'] ?? "", maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        subtitle: Text(s['artistName'] ?? "", style: TextStyle(color: Colors.white54)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(icon: Icon(Icons.favorite_border, color: Colors.pink), onPressed: () => setState(() => favs.add(s))),
+          Icon(Icons.play_circle_fill, color: Colors.cyanAccent, size: 32),
+        ]),
+        onTap: () => _playOnline(s),
+      ),
+    );
+  }
+
+  Widget _offlineTile(SongModel s, int i) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        leading: Container(width: 50, height: 50, decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.purple, Colors.pink]), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.music_note, color: Colors.white)),
+        title: Text(s.title, maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        subtitle: Text(s.artist ?? "Unknown", style: TextStyle(color: Colors.white54)),
+        trailing: Icon(Icons.play_circle_fill, color: Colors.purpleAccent, size: 32),
+        onTap: () => _playOffline(i),
+      ),
+    );
+  }
+
+  Widget _playerCard() {
+    return Container(
+      margin: EdgeInsets.all(12),
+      padding: EdgeInsets.all(14),
+      decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF2A0055), Color(0xFF1A0033)]), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.purpleAccent.withOpacity(0.5))),
+      child: Column(children: [
+        Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(12), child: currentImage.isNotEmpty ? Image.network(currentImage, width: 55, height: 55, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 55, height: 55, color: Colors.purple, child: Icon(Icons.music_note, color: Colors.white))) : Container(width: 55, height: 55, color: Colors.purple, child: Icon(Icons.music_note, color: Colors.white))),
+          SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(currentTitle, maxLines: 1, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text(currentArtist, maxLines: 1, style: TextStyle(color: Colors.white70, fontSize: 12)),
+            SizedBox(height: 6),
+            Row(children: List.generate(12, (idx) => AnimatedBuilder(animation: _anim, builder: (_, __) => Container(margin: EdgeInsets.only(right: 3), width: 4, height: isPlaying ? 6 + _random.nextInt(18).toDouble() * _anim.value : 6, decoration: BoxDecoration(color: idx % 2 == 0 ? Colors.cyanAccent : Colors.pinkAccent, borderRadius: BorderRadius.circular(2))))))),
+          ])),
+          IconButton(icon: Icon(_shuffle ? Icons.shuffle_on : Icons.shuffle, color: _shuffle ? Colors.cyanAccent : Colors.white54), onPressed: () => setState(() => _shuffle = !_shuffle)),
+          IconButton(icon: Icon(_repeat ? Icons.repeat_one_on : Icons.repeat, color: _repeat ? Colors.cyanAccent : Colors.white54), onPressed: () => setState(() => _repeat = !_repeat)),
+        ]),
+        SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          IconButton(icon: Icon(Icons.skip_previous, size: 32), onPressed: () {}),
+          GestureDetector(
+            onTap: () async {
+              try {
+                if (isPlaying) { await _player.pause(); } else { await _player.play(); }
+              } catch (e) {}
+            },
+            child: Container(padding: EdgeInsets.all(12), decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Colors.purple, Colors.pink, Colors.cyan])), child: Icon(isPlaying ? Icons.pause : Icons.play_arrow, size: 32, color: Colors.white)),
+          ),
+          IconButton(icon: Icon(Icons.skip_next, size: 32), onPressed: () {}),
+          Icon(Icons.equalizer, color: Colors.white),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _bottomNav() {
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        _navBtn(Icons.home, "Home", 0),
+        _navBtn(Icons.search, "Search", 1),
+        _navBtn(Icons.library_music, "Library", 2),
+      ]),
+    );
+  }
+
+  Widget _navBtn(IconData icon, String label, int idx) {
+    bool sel = _tab == idx;
+    return TextButton(
+      onPressed: () => setState(() => _tab = idx),
+      child: Column(children: [
+        Icon(icon, color: sel ? Colors.cyanAccent : Colors.white54),
+        Text(label, style: TextStyle(color: sel ? Colors.cyanAccent : Colors.white54, fontSize: 11)),
+      ]),
+    );
+  }
+}
