@@ -14,24 +14,32 @@ jobs:
           flutter-version: '3.22.0'
           channel: 'stable'
 
+      - name: Backup Your Files
+        run: |
+          mkdir -p /tmp/backup
+          cp lib/main.dart /tmp/backup/main.dart
+          cp pubspec.yaml /tmp/backup/pubspec.yaml
+          cp -r assets /tmp/backup/assets || echo "no assets"
+
       - name: Create Flutter Project
         run: |
           flutter create --project-name neon_beats --org com.neonbeats --platforms android .
-          rm -rf lib/main.dart
-          mkdir -p lib
-          mkdir -p assets
+
+      - name: Restore Your Files
+        run: |
+          cp /tmp/backup/main.dart lib/main.dart
+          cp /tmp/backup/pubspec.yaml pubspec.yaml
+          cp -r /tmp/backup/assets/* assets/ || echo "assets restored"
 
       - name: Set App Display Name to NEON BEATS
         run: |
           sed -i 's/android:label="[^"]*"/android:label="NEON BEATS"/g' android/app/src/main/AndroidManifest.xml
-          cat android/app/src/main/AndroidManifest.xml | grep label
 
       - name: Get Dependencies
         run: flutter pub get
 
       - name: Generate Icons
-        run: |
-          flutter pub run flutter_launcher_icons || echo "Icon skip"
+        run: flutter pub run flutter_launcher_icons || echo "Icon skip"
 
       - name: Build APK
         run: flutter build apk --release
