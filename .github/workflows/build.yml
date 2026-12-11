@@ -32,21 +32,85 @@ jobs:
           cp /tmp/backup/pubspec.yaml pubspec.yaml
           cp -r /tmp/backup/assets/* assets/ || true
 
-      - name: Set Name
-        run: sed -i 's/android:label="[^"]*"/android:label="NEON BEATS"/g' android/app/src/main/AndroidManifest.xml
+      - name: Set Name and Permissions
+        run: |
+          python3 << 'PY'
+          import pathlib
+          p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          t = p.read_text()
+          t = t.replace('android:label="neon_beats"', 'android:label="NEON BEATS"')
+          t = t.replace('android:label="Neon Beats"', 'android:label="NEON BEATS"')
+          # Permission tika add karanawa - naththam app eka crash wenawa / offline penne na
+          perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+          '''
+          if "READ_MEDIA_AUDIO" not in t:
+              t = t.replace("<application", perms + "    <application")
+          p.write_text(t)
+          print(t)
+          PY
 
       - name: Get Deps
         run: flutter pub get
 
-      - name: Fix on_audio_query
+      - name: Fix ALL Plugins - Namespace + Java 17 + Manifest
         run: |
-          FILE=$(find ~/.pub-cache -path "*on_audio_query_android*/android/build.gradle" | head -n 1)
-          echo "Fixing $FILE"
-          sed -i '/^android {/a\    namespace "com.lucasjanson.on_audio_query"' "$FILE" || true
-          MANIFEST=$(find ~/.pub-cache -path "*on_audio_query_android*/android/src/main/AndroidManifest.xml" | head -n 1)
-          echo "Fixing $MANIFEST"
-          sed -i 's/ package="[^"]*"//g' "$MANIFEST" || true
-          cat "$MANIFEST" || true
+          python3 << 'PY'
+          import pathlib, re, glob
+          # 1. Okkoma plugin wala build.gradle fix
+          for f in glob.glob(str(pathlib.Path.home() / ".pub-cache/hosted/pub.dev/*/android/build.gradle")):
+              try:
+                  t = pathlib.Path(f).read_text()
+                  orig = t
+                  # namespace naththam add karanawa
+                  if "namespace" not in t and "android {" in t:
+                      # package eka hoyala namespace karanawa
+                      m = re.search(r'package\s*=\s*"([^"]+)"', t)
+                      # manifest eken package eka hoyanawa
+                      manifest_path = pathlib.Path(f).parent / "src/main/AndroidManifest.xml"
+                      pkg = "com.example.plugin"
+                      if manifest_path.exists():
+                          mt = manifest_path.read_text()
+                          mm = re.search(r'package="([^"]+)"', mt)
+                          if mm:
+                              pkg = mm.group(1)
+                      t = t.replace("android {", f'android {{\n    namespace "{pkg}"', 1)
+                  # Java 17 fix - compileOptions + kotlinOptions naththam add karanawa
+                  if "VERSION_17" not in t and "android {" in t:
+                      t = t.replace('namespace', 'compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n    namespace', 1) if "namespace" in t else t
+                  # compileSdk 33 nam 34 karanawa
+                  t = t.replace("compileSdk 33", "compileSdk 34").replace("compileSdkVersion 33", "compileSdkVersion 34")
+                  if t != orig:
+                      pathlib.Path(f).write_text(t)
+                      print("Fixed:", f)
+                  # 2. Manifest eke package= ain karanawa
+                  manifest_path = pathlib.Path(f).parent / "src/main/AndroidManifest.xml"
+                  if manifest_path.exists():
+                      mt = manifest_path.read_text()
+                      if 'package="' in mt:
+                          mt2 = re.sub(r'\s+package="[^"]+"', '', mt)
+                          manifest_path.write_text(mt2)
+                          print("Fixed manifest:", manifest_path)
+              except Exception as e:
+                  print("Skip", f, e)
+          print("ALL PLUGINS FIXED")
+          PY
+
+      - name: Fix App Build Gradle - Java 17
+        run: |
+          python3 << 'PY'
+          import pathlib, glob
+          for f in glob.glob("android/app/build.gradle*"):
+              t = pathlib.Path(f).read_text()
+              t = t.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17").replace("jvmTarget = '1.8'", "jvmTarget = '17'").replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
+              t = t.replace("JavaVersion.VERSION_11", "JavaVersion.VERSION_17")
+              pathlib.Path(f).write_text(t)
+              print("Fixed app gradle:", f)
+          PY
 
       - name: Icons
         run: flutter pub run flutter_launcher_icons || true
