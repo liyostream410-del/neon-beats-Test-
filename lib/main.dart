@@ -6,7 +6,10 @@ import 'package:on_audio_query/on_audio_query.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:http/http.dart' as http;
 
-void main() => runApp(NeonBeatsApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(NeonBeatsApp());
+}
 
 class NeonBeatsApp extends StatelessWidget {
   @override
@@ -39,10 +42,10 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   String currentImage = "";
   bool isPlaying = false;
   bool isOnlineMode = false;
-  double _speed = 1.0;
   bool _shuffle = false;
   bool _repeat = false;
   late AnimationController _anim;
+  final Random _random = Random();
 
   @override
   void initState() {
@@ -50,43 +53,76 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     _anim = AnimationController(vsync: this, duration: Duration(milliseconds: 800))..repeat(reverse: true);
     _loadOffline();
     _searchOnline("Neon");
-    _player.playerStateStream.listen((s) => setState(() => isPlaying = s.playing));
+    _player.playerStateStream.listen((s) {
+      if (mounted) setState(() => isPlaying = s.playing);
+    });
   }
 
+  @override
+  void dispose() {
+    _anim.dispose();
+    _player.dispose();
+    super.dispose();
+  }
+
+  // FIXED: Crash wenna ba!
   Future<void> _loadOffline() async {
-    await Permission.audio.request();
-    await Permission.storage.request();
-    await Permission.mediaLibrary.request();
-    var list = await _query.querySongs();
-    setState(() => offlineSongs = list);
-  }
-
-  // FREE iTunes API - No Key Needed!
-  Future<void> _searchOnline(String q) async {
-    if (q.isEmpty) return;
-    final res = await http.get(Uri.parse("https://itunes.apple.com/search?term=${Uri.encodeComponent(q)}&media=music&limit=30"));
-    if (res.statusCode == 200) {
-      setState(() => onlineSongs = json.decode(res.body)['results']);
+    try {
+      var audioStatus = await Permission.audio.request();
+      var storageStatus = await Permission.storage.request();
+      if (audioStatus.isDenied && storageStatus.isDenied) {
+        return;
+      }
+      var list = await _query.querySongs();
+      if (mounted) setState(() => offlineSongs = list);
+    } catch (e) {
+      print("Offline load error: $e");
     }
   }
 
+  // FIXED: Internet naththam crash wenne na!
+  Future<void> _searchOnline(String q) async {
+    if (q.isEmpty) return;
+    try {
+      final res = await http.get(Uri.parse("https://itunes.apple.com/search?term=${Uri.encodeComponent(q)}&media=music&limit=30")).timeout(Duration(seconds: 10));
+      if (res.statusCode == 200 && mounted) {
+        setState(() => onlineSongs = json.decode(res.body)['results']);
+      }
+    } catch (e) {
+      print("Online search error: $e");
+    }
+  }
+
+  // FIXED: Play karaddi crash wenne na!
   Future<void> _playOffline(int i) async {
-    isOnlineMode = false;
-    currentTitle = offlineSongs[i].title;
-    currentArtist = offlineSongs[i].artist ?? "Unknown";
-    currentImage = "";
-    await _player.setFilePath(offlineSongs[i].data);
-    _player.play();
+    try {
+      isOnlineMode = false;
+      setState(() {
+        currentTitle = offlineSongs[i].title;
+        currentArtist = offlineSongs[i].artist ?? "Unknown";
+        currentImage = "";
+      });
+      await _player.setFilePath(offlineSongs[i].data);
+      _player.play();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Cannot play this song")));
+    }
   }
 
   Future<void> _playOnline(dynamic s) async {
-    isOnlineMode = true;
-    currentTitle = s['trackName'] ?? "Unknown";
-    currentArtist = s['artistName'] ?? "";
-    currentImage = (s['artworkUrl100'] ?? "").toString().replaceAll("100x100", "600x600");
-    if (s['previewUrl'] != null) {
-      await _player.setUrl(s['previewUrl']);
-      _player.play();
+    try {
+      isOnlineMode = true;
+      setState(() {
+        currentTitle = s['trackName'] ?? "Unknown";
+        currentArtist = s['artistName'] ?? "";
+        currentImage = (s['artworkUrl100'] ?? "").toString().replaceAll("100x100", "600x600");
+      });
+      if (s['previewUrl'] != null) {
+        await _player.setUrl(s['previewUrl']);
+        _player.play();
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Cannot play online song")));
     }
   }
 
@@ -129,11 +165,12 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
             child: Icon(Icons.music_note, color: Colors.white, size: 28),
           ),
           SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text("NEON BEATS", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
-            Text("NEXT LEVEL MUSIC • FANTASY NEON", style: TextStyle(color: Colors.cyanAccent, fontSize: 10, fontWeight: FontWeight.bold)),
-          ]),
-          Spacer(),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text("NEON BEATS", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
+              Text("NEXT LEVEL MUSIC • FANTASY NEON", style: TextStyle(color: Colors.cyanAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+            ]),
+          ),
           IconButton(icon: Icon(Icons.timer, color: Colors.white), onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Sleep Timer: 30 min walin off wenawa!")));
             Future.delayed(Duration(minutes: 30), () => _player.pause());
@@ -151,10 +188,12 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         SizedBox(height: 16),
         Text("🔥 TRENDING ONLINE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         SizedBox(height: 10),
+        if (onlineSongs.isEmpty) Padding(padding: EdgeInsets.all(16), child: Center(child: Text("Loading online songs...", style: TextStyle(color: Colors.white54)))),
         ...onlineSongs.take(8).map((s) => _onlineTile(s)).toList(),
         SizedBox(height: 16),
         Text("📂 OFFLINE SONGS", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         SizedBox(height: 10),
+        if (offlineSongs.isEmpty) Padding(padding: EdgeInsets.all(16), child: Center(child: Text("No offline songs found.\nAllow permission!", textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)))),
         ...offlineSongs.take(8).map((s) {
           int i = offlineSongs.indexOf(s);
           return _offlineTile(s, i);
@@ -175,130 +214,4 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         ),
         child: Stack(children: [
           Positioned(right: 10, bottom: 0, child: Icon(Icons.graphic_eq, size: 120, color: Colors.white24)),
-          Padding(padding: EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text("FANTASY", style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900)),
-            Text("NEON VIBES", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.cyanAccent)),
-            SizedBox(height: 8),
-            Text("Spotify walata wada NEXT LEVEL!", style: TextStyle(color: Colors.white70)),
-          ])),
-        ]),
-      ),
-    );
-  }
-
-  Widget _searchTab() {
-    return Column(children: [
-      Padding(padding: EdgeInsets.all(16), child: TextField(
-        style: TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          hintText: "Search songs, artists... (Online)",
-          hintStyle: TextStyle(color: Colors.white54),
-          prefixIcon: Icon(Icons.search, color: Colors.pinkAccent),
-          filled: true, fillColor: Colors.white.withOpacity(0.1),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-        ),
-        onSubmitted: _searchOnline,
-      )),
-      Expanded(child: ListView(children: onlineSongs.map((s) => _onlineTile(s)).toList())),
-    ]);
-  }
-
-  Widget _libraryTab() {
-    return ListView(children: [
-      Padding(padding: EdgeInsets.all(16), child: Text("❤️ FAVOURITES (${favs.length})", style: TextStyle(fontWeight: FontWeight.bold))),
-      ...favs.map((s) => _onlineTile(s)).toList(),
-      Padding(padding: EdgeInsets.all(16), child: Text("📂 OFFLINE (${offlineSongs.length})", style: TextStyle(fontWeight: FontWeight.bold))),
-      ...offlineSongs.asMap().entries.map((e) => _offlineTile(e.value, e.key)).toList(),
-    ]);
-  }
-
-  Widget _onlineTile(dynamic s) {
-    return Container(
-      margin: EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(16)),
-      child: ListTile(
-        leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(s['artworkUrl100'] ?? "", width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (_,__,___) => Icon(Icons.music_note))),
-        title: Text(s['trackName'] ?? "", maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        subtitle: Text(s['artistName'] ?? "", style: TextStyle(color: Colors.white54)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(icon: Icon(Icons.favorite_border, color: Colors.pink), onPressed: () => setState(() => favs.add(s))),
-          Icon(Icons.play_circle_fill, color: Colors.cyanAccent, size: 32),
-        ]),
-        onTap: () => _playOnline(s),
-      ),
-    );
-  }
-
-  Widget _offlineTile(SongModel s, int i) {
-    return Container(
-      margin: EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(16)),
-      child: ListTile(
-        leading: Container(width: 50, height: 50, decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.purple, Colors.pink]), borderRadius: BorderRadius.circular(10)), child: Icon(Icons.music_note, color: Colors.white)),
-        title: Text(s.title, maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        subtitle: Text(s.artist ?? "Unknown", style: TextStyle(color: Colors.white54)),
-        trailing: Icon(Icons.play_circle_fill, color: Colors.purpleAccent, size: 32),
-        onTap: () => _playOffline(i),
-      ),
-    );
-  }
-
-  Widget _playerCard() {
-    return Container(
-      margin: EdgeInsets.all(12),
-      padding: EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xFF2A0055), Color(0xFF1A0033)]),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.purpleAccent.withOpacity(0.5)),
-        boxShadow: [BoxShadow(color: Colors.purple.withOpacity(0.4), blurRadius: 25)],
-      ),
-      child: Column(children: [
-        Row(children: [
-          ClipRRect(borderRadius: BorderRadius.circular(12), child: currentImage.isNotEmpty ? Image.network(currentImage, width: 55, height: 55, fit: BoxFit.cover) : Container(width: 55, height: 55, color: Colors.purple, child: Icon(Icons.music_note, color: Colors.white))),
-          SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(currentTitle, maxLines: 1, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            Text(currentArtist, maxLines: 1, style: TextStyle(color: Colors.white70, fontSize: 12)),
-            SizedBox(height: 6),
-            // Visualizer Bars
-            Row(children: List.generate(12, (i) => AnimatedBuilder(animation: _anim, builder: (_,__) => Container(margin: EdgeInsets.only(right: 3), width: 4, height: isPlaying ? 6 + Random().nextInt(18).toDouble() * _anim.value : 6, decoration: BoxDecoration(color: i % 2 == 0 ? Colors.cyanAccent : Colors.pinkAccent, borderRadius: BorderRadius.circular(2)))))),
-          ])),
-          IconButton(icon: Icon(_shuffle ? Icons.shuffle_on : Icons.shuffle, color: _shuffle ? Colors.cyanAccent : Colors.white54), onPressed: () => setState(() => _shuffle = !_shuffle)),
-          IconButton(icon: Icon(_repeat ? Icons.repeat_one_on : Icons.repeat, color: _repeat ? Colors.cyanAccent : Colors.white54), onPressed: () => setState(() => _repeat = !_repeat)),
-        ]),
-        SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-          IconButton(icon: Icon(Icons.skip_previous, size: 32), onPressed: () {}),
-          GestureDetector(onTap: () => isPlaying ? _player.pause() : _player.play(), child: Container(padding: EdgeInsets.all(12), decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Colors.purple, Colors.pink, Colors.cyan]), boxShadow: [BoxShadow(color: Colors.pink.withOpacity(0.6), blurRadius: 20)]), child: Icon(isPlaying ? Icons.pause : Icons.play_arrow, size: 32, color: Colors.white))),
-          IconButton(icon: Icon(Icons.skip_next, size: 32), onPressed: () {}),
-          PopupMenuButton(color: Colors.black, itemBuilder: (_) => [
-            PopupMenuItem(child: Text("Speed: 1.0x"), onTap: () => _player.setSpeed(1.0)),
-            PopupMenuItem(child: Text("Speed: 1.5x"), onTap: () => _player.setSpeed(1.5)),
-            PopupMenuItem(child: Text("Bass Boost ON"), onTap: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Bass Boost ON!")))),
-          ], icon: Icon(Icons.equalizer, color: Colors.white)),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _bottomNav() {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), borderRadius: BorderRadius.circular(20)),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        _navBtn(Icons.home, "Home", 0),
-        _navBtn(Icons.search, "Search", 1),
-        _navBtn(Icons.library_music, "Library", 2),
-      ]),
-    );
-  }
-
-  Widget _navBtn(IconData icon, String label, int idx) {
-    bool sel = _tab == idx;
-    return TextButton(onPressed: () => setState(() => _tab = idx), child: Column(children: [
-      Icon(icon, color: sel ? Colors.cyanAccent : Colors.white54),
-      Text(label, style: TextStyle(color: sel ? Colors.cyanAccent : Colors.white54, fontSize: 11)),
-    ]));
-  }
-}
+          Padding(p
