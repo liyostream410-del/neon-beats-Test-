@@ -3,6 +3,7 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,9 +11,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.22.0'
+          flutter-version: '3.24.0'
+          channel: 'stable'
+      - run: flutter clean
+      - run: rm -rf android
+      - run: flutter create --platforms android --template app .
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=APP_NAME="NEON BEATS"
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: NEON-BEATS-APK
