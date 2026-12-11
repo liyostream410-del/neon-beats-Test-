@@ -32,6 +32,14 @@ jobs:
           cp /tmp/backup/pubspec.yaml pubspec.yaml
           cp -r /tmp/backup/assets/* assets/ || true
 
+      - name: Fix Kotlin Version
+        run: |
+          sed -i 's/1.7.1/1.9.0/g' android/settings.gradle.kts || true
+          sed -i 's/1.7.1/1.9.0/g' android/settings.gradle || true
+          sed -i 's/1.8.0/1.9.0/g' android/settings.gradle.kts || true
+          sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "1.9.0"/g' android/build.gradle || true
+          cat android/settings.gradle.kts | grep -i kotlin || true
+
       - name: Set Name
         run: sed -i 's/android:label="[^"]*"/android:label="NEON BEATS"/g' android/app/src/main/AndroidManifest.xml
 
